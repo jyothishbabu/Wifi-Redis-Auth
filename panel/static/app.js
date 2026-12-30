@@ -61,3 +61,33 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-confirm-click]").forEach(b =>
     b.addEventListener("click", e => { if (!confirm(b.dataset.confirmClick)) e.preventDefault(); }));
 });
+
+// Android setup page: warn before leaving, and show when the phone has joined the Wi-Fi.
+document.addEventListener("DOMContentLoaded", () => {
+  const page = document.querySelector("[data-keep-open]");
+  if (!page) return;
+  let connected = false;
+  addEventListener("beforeunload", e => { if (!connected) e.preventDefault(); });
+  const card = document.getElementById("enroll-status");
+  if (!card) return;
+  const box = card.querySelector("[data-status]"), started = Date.now();
+  const check = async () => {
+    try {
+      const r = await fetch(card.dataset.url, {cache: "no-store"});
+      if (r.ok) {
+        const s = await r.json();
+        if (s.state === "connected") {
+          connected = true;
+          box.className = "flash ok";
+          box.textContent = "Connected. This phone now joins by itself. You can close this page.";
+          card.querySelector("[data-hint]").hidden = true;
+          return;
+        }
+        if (s.state === "rejected") { box.className = "flash error"; box.textContent = "Not connected yet. " + s.help; }
+      }
+    } catch (e) { /* the phone is switching networks: try again */ }
+    if (Date.now() - started > 5 * 60000) card.querySelector("[data-hint]").hidden = false;
+    if (Date.now() - started < 60 * 60000) setTimeout(check, 5000);
+  };
+  setTimeout(check, 5000);
+});

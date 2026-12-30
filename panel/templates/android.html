@@ -1,39 +1,59 @@
 {% extends "base.html" %}
+{% macro copy(label, id, value) %}
+  <tr><th>{{ label }}</th><td><div class="secret"><input id="{{ id }}" value="{{ value }}" readonly aria-label="{{ label }}">
+    <button type="button" class="small" data-copy-input="{{ id }}">Copy</button></div></td></tr>
+{% endmacro %}
 {% block body %}
+<div class="guide" data-keep-open>
 <div class="card">
   <h1>Connect {{ name }} to {{ ssid }}</h1>
-  <div class="flash error">Keep this page open until the phone is connected. The files and password are shown only once.</div>
+  <p>Three steps, about 3 minutes. You only do this once.</p>
+  <div class="flash info"><b>Keep this page open</b> until you're connected. It can't be opened again.</div>
+</div>
 
-  <h3>1. Download both files on the phone</h3>
-  <p>
-    <a class="button" download="Redis-Root-CA.cer" href="data:application/x-x509-ca-cert;base64,{{ root_b64 }}">Server certificate (.cer)</a>
-    <a class="button" download="WiFi-{{ name }}.p12" href="data:application/x-pkcs12;base64,{{ p12_b64 }}">Phone certificate (.p12)</a>
-  </p>
-  <p>Password for the phone certificate:</p>
-  <div class="secret"><input id="p12-password" value="{{ password }}" readonly>
-    <button type="button" data-copy-input="p12-password">Copy</button></div>
+<div class="card">
+  <h2><span class="step">1</span> Download two files</h2>
+  <p><a class="button wide-btn" download="1-WiFi-Root.cer" href="data:application/x-x509-ca-cert;base64,{{ root_b64 }}">Download file 1</a></p>
+  <p><a class="button wide-btn" download="2-WiFi-Phone.p12" href="data:application/x-pkcs12;base64,{{ p12_b64 }}">Download file 2</a></p>
+  <p class="muted">If the phone offers to open a file, close that and carry on with step 2.</p>
+</div>
 
-  <h3>2. Install them</h3>
-  <p>Set a screen lock first if the phone has none. In <b>Settings</b>, search for <b>Wi-Fi certificate</b>
-    (usually Security → Encryption &amp; credentials → Install a certificate → <b>Wi-Fi certificate</b>).</p>
+<div class="card">
+  <h2><span class="step">2</span> Install both files</h2>
+  <p>Open <b>Settings</b> and find <b>Wi-Fi certificate</b>. Searching Settings for "certificate" is usually quickest. The usual places are:</p>
+  <details><summary>Samsung</summary><p>Security and privacy → More security settings → Install from phone storage → <b>Wi-Fi certificate</b></p></details>
+  <details><summary>Pixel, Motorola, Nokia</summary><p>Security &amp; privacy → More security &amp; privacy → Encryption &amp; credentials → Install a certificate → <b>Wi-Fi certificate</b></p></details>
+  <details><summary>Xiaomi, Redmi, POCO</summary><p>Wi-Fi → Additional settings → <b>Install certificates</b></p></details>
+  <details><summary>Other phones</summary><p>Look under Security for Credential storage or Encryption &amp; credentials → Install a certificate → <b>Wi-Fi certificate</b></p></details>
   <ol>
-    <li>Install <b>Redis-Root-CA.cer</b>. Name it <b>WiFi-Root</b>.</li>
-    <li>Install <b>WiFi-{{ name }}.p12</b>. Paste the password. Name it <b>WiFi-Phone</b>.</li>
+    <li>Choose <b>1-WiFi-Root.cer</b> and name it <b>WiFi-Root</b>.</li>
+    <li>Choose <b>2-WiFi-Phone.p12</b>, paste this password, and name it <b>WiFi-Phone</b>.</li>
   </ol>
-  <p class="muted">Choose "Wi-Fi certificate", not "CA certificate" or "VPN &amp; app user certificate". Menu names vary by brand.</p>
+  <table>{{ copy("Password", "p12-password", password) }}</table>
+  <p class="muted">If asked for the type, pick "Wi-Fi certificate", not "CA certificate" or "VPN &amp; app". The phone may ask you to set a screen lock.</p>
+</div>
 
-  <h3>3. Join {{ ssid }}</h3>
-  <p>Settings → Wi-Fi → <b>{{ ssid }}</b>, then enter:</p>
+<div class="card">
+  <h2><span class="step">3</span> Join {{ ssid }}</h2>
+  <p>Settings → Wi-Fi → <b>{{ ssid }}</b>. Fill in the fields your phone shows:</p>
   <table>
-    <tr><th>EAP method</th><td>TLS</td></tr>
-    <tr><th>CA certificate</th><td>WiFi-Root</td></tr>
+    <tr><th>EAP method</th><td><b>TLS</b></td></tr>
+    <tr><th>CA certificate</th><td><b>WiFi-Root</b></td></tr>
     <tr><th>Online certificate status</th><td>Do not validate</td></tr>
-    <tr><th>Domain</th><td>{{ server_name }}</td></tr>
-    <tr><th>User certificate</th><td>WiFi-Phone</td></tr>
-    <tr><th>Identity</th><td>{{ name }}</td></tr>
+    {{ copy("Domain", "wifi-domain", server_name) }}
+    <tr><th>User certificate</th><td><b>WiFi-Phone</b></td></tr>
+    {{ copy("Identity", "wifi-identity", name) }}
   </table>
-  <p class="muted">For <b>CA certificate</b>, never choose "Do not validate": a fake access point could then pose as {{ ssid }}.
-    Some phones don't show every field.</p>
-  <p>Once connected, delete both downloaded files.</p>
+  <p class="muted">For <b>CA certificate</b>, always pick WiFi-Root, never "Do not validate". It protects you from fake networks.</p>
+</div>
+
+{% if status_url %}
+<div class="card" id="enroll-status" data-url="{{ status_url }}" aria-live="polite">
+  <h2>Connection check</h2>
+  <div class="flash" data-status>Waiting for this phone to join {{ ssid }}…</div>
+  <p class="muted" data-hint hidden>Still nothing? Forget {{ ssid }} in Wi-Fi settings and repeat step 3. If that doesn't help, show this page to IT.</p>
+</div>
+{% endif %}
+<p class="muted">Once connected, delete the two downloaded files.</p>
 </div>
 {% endblock %}

@@ -100,7 +100,8 @@ Check these three lines on the virtual controller:
 4. Optional: Panel → Jamf → **Jamf Pro inventory** (API client with *Read Computers*). Macs then show their Jamf name, user, model and managed state instead of a serial number.
 
 **C. Panel: for devices not in Intune or Jamf** (Windows, Mac, iPhone or Android)
-Panel → **Devices → Add laptop**, then either:
+Panel → **Devices → Add device**, then either:
+- **Phone:** let the user scan the **QR code** on the page. Same rules as the link below. Or:
 - Send the **one-time install link**. It works once, lasts 7 days, and opens only from office IPs. Or:
 - Download the **installer** yourself.
 
@@ -110,7 +111,7 @@ Panel → **Devices → Add laptop**, then either:
 
 Each installer adds the root, the laptop's own certificate (valid 1 year) and the Wi-Fi network. Nothing to type.
 
-**Android** has no one-file installer, so the user enters a few settings by hand. Open the install link **on the phone** and choose **I'm on Android**. The page gives the server certificate, the phone's own certificate, its password and the exact Wi-Fi settings. It is shown only once, so keep it open until the phone connects.
+**Android** has no one-file installer, so the user enters a few settings by hand. Scan the QR code with the phone and tap **I'm on Android**. The page guides them through three steps (download, install, join) and shows **Connected** once the phone has logged in. It can't be reopened, so keep it open until then.
 
 **Android phones in Intune:** use Android Enterprise profiles instead: the same trusted certificates, SCEP and Wi-Fi profiles as in A, with `CN={{AAD_Device_ID}}`. Certificate type is **Device** for company-owned phones, **User** for personally owned phones with a work profile.
 
@@ -133,7 +134,7 @@ Each installer adds the root, the laptop's own certificate (valid 1 year) and th
 
 | Task | How |
 |---|---|
-| New laptop | Intune or Jamf: nothing to do. Otherwise: Devices → Add laptop |
+| New laptop | Intune or Jamf: nothing to do. Otherwise: Devices → Add device |
 | Lost, stolen or leaving | Devices → **Block** or **Remove**. Takes effect in seconds. Also retire or wipe it in Intune |
 | Who connected, errors, admin actions | **Activity**. It also shows when each office IP last sent a login |
 | Login details and export | **Logins** (filter, export CSV). Rejected attempts show the reason |

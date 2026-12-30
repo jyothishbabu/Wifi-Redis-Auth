@@ -25,6 +25,7 @@ from installers import mac_profile, windows_installer
 import scep
 from mdm import MdmCache, fetch_intune, fetch_jamf
 
+import segno
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -321,7 +322,9 @@ def build_installer(device, fmt):
     if fmt == "android":
         # Android has no one-file installer for this. Both files are embedded in the page,
         # so the private key is still never stored on the server.
-        return render_template("android.html", name=device, server_name=s["server_name"], password=pw,
+        token = (request.view_args or {}).get("token")  # only when opened from an install link
+        return render_template("android.html", name=device,
+                               status_url=url_for("enroll_status", token=token) if token else "", server_name=s["server_name"], password=pw,
                                root_b64=base64.b64encode(root_der).decode(),
                                p12_b64=base64.b64encode(pfx).decode())
     return _download((mac_profile(device, s["ssid"], s["server_name"], root_der, pfx, pw),
@@ -466,7 +469,7 @@ def checklist(s):
         ("Redis server certificate", bool(server_chain()), "Certificates page: generate or import it."),
         ("Laptop certificates ready (add a laptop on the Devices page, or upload Intune CAs)",
          any("TEST" not in c.subject.rfc4514_string().upper() for _, c in cas),
-         "Devices page: Add laptop. Or Certificates page: upload the Intune Cloud PKI CAs."),
+         "Devices page: Add device. Or Certificates page: upload the Intune Cloud PKI CAs."),
         ("No TEST CA trusted", not any("TEST" in c.subject.rfc4514_string().upper() for _, c in cas),
          "Certificates page: remove the test CA before go-live."),
         ("At least one office with a public IP", bool(public), "Offices page."),
@@ -1160,24 +1163,31 @@ def add_device():
     name = request.form.get("name", "").strip()
     note = request.form.get("note", "").strip()[:100].replace("\t", " ").replace("\n", " ")
     if not DEVICE_RE.match(name):
-        flash("Laptop name: letters, digits, dot, dash, underscore (e.g. LT-042 or anna-macbook).", "error")
+        flash("Device name: letters, digits, dot, dash, underscore (e.g. LT-042 or anna-macbook).", "error")
         return redirect(url_for("devices"))
     with lock:
         devs = get_devices()
         if any(d["name"].lower() == name.lower() for d in devs):
-            flash(f"{name} already exists. Use 'New install link' on it instead.", "error")
+            flash(f"{name} already exists. Use 'Install link / file' on it instead.", "error")
             return redirect(url_for("devices"))
         dev = {"name": name, "note": note, "created": int(time.time()), "by": session["user"], "certs": []}
         token = new_link(dev)
         devs.append(dev)
         save_devices(devs)
     audit("add laptop", f"{name} {note}")
-    return render_template("enroll_link.html", dev=dev, link=enroll_url(token))
+    return link_page(dev, token)
 
 
 def enroll_url(token):
     host = get_settings()["panel_host"] or request.host.rsplit(":", 1)[0]
     return f"https://{host}:8443/enroll/{token}"
+
+
+def link_page(dev, token):
+    link = enroll_url(token)
+    return render_template("enroll_link.html", dev=dev, link=link,
+                           qr=segno.make(link, error="m").svg_data_uri(scale=5, border=4, light="#fff"),
+                           blocked=dev["name"].lower() in {b["name"].lower() for b in get_blocked()})
 
 
 @app.post("/devices/<name>/link")
@@ -1191,7 +1201,7 @@ def device_link(name):
         token = new_link(dev)
         save_devices(devs)
     audit("new install link", name)
-    return render_template("enroll_link.html", dev=dev, link=enroll_url(token))
+    return link_page(dev, token)
 
 
 @app.post("/devices/<name>/download")
@@ -1265,6 +1275,26 @@ def enroll(token):
     with open(AUDIT, "a") as f:
         f.write(f"{int(time.time())}\t(install link)\t{client_ip()}\tlaptop installed\t{dev['name']} ({fmt})\n")
     return out
+
+
+@app.route("/enroll/<token>/status")
+def enroll_status(token):
+    """Has this device logged in to the Wi-Fi since its certificate was issued? Polled by the setup page."""
+    if throttled(client_ip()):
+        abort(429)
+    dev, _ = find_token(token)
+    if not dev:
+        record_fail(client_ip())
+        abort(404)
+    if time.time() > dev.get("token_expires", 0):
+        abort(404)
+    since = dev["certs"][-1]["issued"] if dev.get("certs") else time.time()
+    last = next((r for r in read_auth_log() if r["ts"] >= since and r["device"].lower() == dev["name"].lower()), None)
+    if last is None:
+        return jsonify(state="waiting", help="")
+    if last["result"] == "ACCEPT":
+        return jsonify(state="connected", help="")
+    return jsonify(state="rejected", help=explain(last["reason"]) or "Check the settings in step 3, or ask IT.")
 
 
 @app.route("/certificates/root-ca.cer")

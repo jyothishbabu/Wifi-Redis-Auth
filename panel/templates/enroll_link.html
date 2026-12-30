@@ -2,22 +2,27 @@
 {% block body %}
 <div class="card">
   <h2>Install {{ ssid }} on {{ dev.name }}</h2>
+  {% if blocked %}<div class="flash error"><b>{{ dev.name }} is on the block list, so it can't connect.</b> Unblock it on the Devices page first, or use a different name.</div>{% endif %}
   <p>Choose <b>one</b> of these:</p>
 
-  <h3>A. Send the user this link</h3>
+  <h3>A. Phone: scan this code</h3>
+  <img class="qr" src="{{ qr }}" alt="QR code for the install link of {{ dev.name }}">
+  <p class="muted">Scan it with the phone's camera while the phone is on an office network, such as guest Wi-Fi. Mobile data won't work.
+    It's the same one-time link as below, so share it only with this person.</p>
+
+  <h3>B. Send the user this link</h3>
   <p class="muted">They open it <b>on that device</b>, while on the office network (wired or guest Wi-Fi).
     It works once and expires in 7 days.</p>
   <div class="secret"><input id="enroll-link" value="{{ link }}" readonly>
     <button type="button" data-copy-input="enroll-link">Copy link</button></div>
 
-  <h3>B. Download the installer yourself</h3>
+  <h3>C. Download the installer yourself</h3>
   <p class="muted">Run it on the device, or give it to the user on a USB stick or share. It contains this device's certificate, so delete it after use.
-    For Android, sending the link is easier: the setup page then opens on the phone itself.</p>
+    For Android, use the code or link instead: the setup page must open on the phone.</p>
   <form method="post" action="{{ url_for('device_download', name=dev.name) }}" class="filters">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <button name="format" value="windows">Windows installer (.cmd)</button>
     <button name="format" value="mac">Mac / iPhone profile (.mobileconfig)</button>
-    <button name="format" value="android">Android setup page</button>
   </form>
 
   <p><a class="button secondary" href="{{ url_for('devices') }}">Back to devices</a></p>

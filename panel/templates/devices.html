@@ -1,17 +1,17 @@
 {% extends "base.html" %}
 {% block body %}
 <div class="card">
-  <h2>Laptops</h2>
-  <p class="muted">Add a laptop to give it its own Wi-Fi certificate. You get a one-time install link, or an installer for Windows, Mac or Android.
-    Removing a laptop cuts it off immediately.</p>
+  <h2>Laptops and phones</h2>
+  <p class="muted">Add a device to give it its own Wi-Fi certificate. You get a QR code and one-time link, or an installer for Windows or Mac.
+    Removing a device cuts it off immediately.</p>
   <form method="post" action="{{ url_for('add_device') }}" class="filters">
     <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input name="name" placeholder="Laptop name, e.g. LT-042 or anna-macbook" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}">
+    <input name="name" placeholder="Device name, e.g. LT-042 or anna-pixel" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}">
     <input name="note" placeholder="Owner / note (optional)" class="wide">
-    <button>Add laptop</button>
+    <button>Add device</button>
   </form>
   <div class="scroll"><table>
-  <tr><th>Laptop</th><th>Owner / note</th><th>Certificate</th><th>Install link</th><th></th></tr>
+  <tr><th>Device</th><th>Owner / note</th><th>Certificate</th><th>Install link</th><th></th></tr>
   {% for d in laptops|sort(attribute='name') %}
   {% set last = d.certs[-1] if d.certs else None %}
   <tr>
@@ -27,7 +27,7 @@
         <input type="hidden" name="csrf" value="{{ csrf }}"><button class="small danger">Remove</button></form>
     </td>
   </tr>
-  {% else %}<tr><td colspan="5" class="muted">No laptops yet.</td></tr>{% endfor %}
+  {% else %}<tr><td colspan="5" class="muted">No devices yet.</td></tr>{% endfor %}
   </table></div>
 </div>
 
