@@ -1,27 +1,40 @@
+{# Steps for one device type (kind), or for all of them when no type is chosen. #}
+{% macro steps(k) %}
+{% if k == 'windows' %}
+  <ol>
+    <li>Open the downloaded <b>Install-WiFi-….cmd</b>.
+      If Windows says "Windows protected your PC", click <b>More info → Run anyway</b>.</li>
+    <li>Click <b>Yes</b> on the admin prompt.</li>
+    <li>Wait for <b>Done</b>, then press a key. The laptop connects to {{ ssid }} by itself.</li>
+  </ol>
+  <p class="muted">Needs admin rights on the laptop. It installs for the whole computer, so it also works before anyone signs in.</p>
+{% elif k == 'mac' %}
+  <ol>
+    <li>Open the downloaded <b>WiFi-….mobileconfig</b>.</li>
+    <li>Go to <b>System Settings → General → Device Management</b>
+      (older macOS: Privacy &amp; Security → Profiles), double-click the profile, then click <b>Install</b>.</li>
+    <li>Enter your Mac password. {{ ssid }} connects by itself.</li>
+  </ol>
+{% elif k == 'iphone' %}
+  <ol>
+    <li>Open the link in <b>Safari</b>, tap the button, then tap <b>Allow</b>.</li>
+    <li>Open <b>Settings</b> and tap <b>Profile Downloaded</b> near the top
+      (or General → VPN &amp; Device Management).</li>
+    <li>Tap <b>Install</b> and enter your passcode. {{ ssid }} connects by itself when in range.</li>
+  </ol>
+{% elif k == 'android' %}
+  <ol>
+    <li>Open the link on the phone and tap the button.</li>
+    <li>Follow the three steps on the next page: download, install, join.</li>
+    <li>Keep that page open until it says <b>Connected</b>.</li>
+  </ol>
+{% endif %}
+{% endmacro %}
 <div class="card">
-  <div class="two">
-    <div>
-      <h3>Windows</h3>
-      <ol>
-        <li>Open the downloaded <b>Install-WiFi-….cmd</b>.
-          If Windows says "Windows protected your PC", click <b>More info → Run anyway</b>.</li>
-        <li>Click <b>Yes</b> on the admin prompt.</li>
-        <li>Wait for <b>Done</b>, then press a key. The laptop connects to {{ ssid }} by itself.</li>
-      </ol>
-      <p class="muted">Needs admin rights on the laptop (installs for the whole computer, so it also works before anyone signs in).</p>
-    </div>
-    <div>
-      <h3>Mac</h3>
-      <ol>
-        <li>Open the downloaded <b>WiFi-….mobileconfig</b>.</li>
-        <li>Go to <b>System Settings → General → Device Management</b>
-          (older macOS: Privacy &amp; Security → Profiles), double-click the profile, then click <b>Install</b>.</li>
-        <li>Enter your Mac password. {{ ssid }} connects by itself.</li>
-      </ol>
-      <p class="muted">iPhone / iPad: Settings → Profile Downloaded → Install.</p>
-      <h3>Android</h3>
-      <p>Open the link on the phone and tap <b>I'm on Android</b>. A page guides you through three steps
-        and tells you when the phone is connected.</p>
-    </div>
-  </div>
+{% if kind %}
+  <h3>Steps for {{ device_types[kind] }}</h3>
+  {{ steps(kind) }}
+{% else %}
+  <div class="two">{% for k, label in device_types.items() %}<div><h3>{{ label }}</h3>{{ steps(k) }}</div>{% endfor %}</div>
+{% endif %}
 </div>

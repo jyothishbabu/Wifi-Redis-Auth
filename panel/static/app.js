@@ -45,10 +45,14 @@ document.addEventListener("DOMContentLoaded", () => {
     i.select(); await navigator.clipboard.writeText(i.value); b.textContent = "Copied";
   }));
   // Enrollment page: make the button for this device's OS the primary one.
-  const form = document.getElementById("enroll-form");
-  if (form) {
-    const ua = navigator.userAgent;
-    const os = /Android/.test(ua) ? "android" : /Mac|iPhone|iPad/.test(ua) ? "mac" : "windows";
+  const form = document.getElementById("enroll-form"), wrong = document.getElementById("wrong-device");
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? "android" : /iPhone|iPad/.test(ua) ? "iphone" : /Mac/.test(ua) ? "mac"
+    : /Windows/.test(ua) ? "windows" : "";
+  // iPads can report themselves as Macs, so those two count as the same family.
+  const family = k => k === "iphone" ? "mac" : k;
+  if (wrong && os) wrong.hidden = family(os) === family(wrong.dataset.expected);
+  if (form && os) {
     form.querySelectorAll("[data-os]").forEach(b => {
       const mine = b.dataset.os === os;
       b.classList.toggle("secondary", !mine);

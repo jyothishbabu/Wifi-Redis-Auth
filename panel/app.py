@@ -55,7 +55,8 @@ FIELDS = ["ts", "result", "src", "office", "user", "cn", "mac", "nas", "ssid", "
 SESSION_IDLE = 30 * 60
 MAX_FAILS, LOCK_SECS = 5, 15 * 60
 LINK_DAYS, CERT_DAYS = 7, 365
-INSTALL_FORMATS = ("windows", "mac", "android")
+DEVICE_TYPES = {"windows": "Windows laptop", "mac": "Mac", "iphone": "iPhone / iPad", "android": "Android phone"}
+INSTALL_FORMATS = tuple(DEVICE_TYPES)  # iPhone and Mac share one profile format
 MAX_UPLOAD = 256 * 1024
 
 lock = threading.Lock()
@@ -288,6 +289,12 @@ def get_devices():
 
 def save_devices(d):
     atomic_write(DEVICES, json.dumps(d, indent=2), 0o600)
+
+
+def device_type(dev):
+    """Chosen type, else the one last installed (devices added before types existed), else ""."""
+    last = dev["certs"][-1].get("format") if dev.get("certs") else ""
+    return dev.get("os") or (last if last in DEVICE_TYPES else "")
 
 
 def token_hash(token):
@@ -576,6 +583,7 @@ def inject():
     st = get_settings()
     return {"csrf": session["csrf"], "user": session.get("user"), "ssid": st["ssid"] or "Wi-Fi",
             "app_name": st["app_name"] or "WiFi Redis Authenticator",
+            "device_types": DEVICE_TYPES, "device_type": device_type,
             "mdm": mdm, "mdm_on": mdm_on(), "device_label": device_label}
 
 
@@ -1165,16 +1173,20 @@ def add_device():
     if not DEVICE_RE.match(name):
         flash("Device name: letters, digits, dot, dash, underscore (e.g. LT-042 or anna-macbook).", "error")
         return redirect(url_for("devices"))
+    kind = request.form.get("os", "")
+    if kind not in DEVICE_TYPES:
+        flash("Choose the device type: Windows, Mac, iPhone / iPad or Android.", "error")
+        return redirect(url_for("devices"))
     with lock:
         devs = get_devices()
         if any(d["name"].lower() == name.lower() for d in devs):
             flash(f"{name} already exists. Use 'Install link / file' on it instead.", "error")
             return redirect(url_for("devices"))
-        dev = {"name": name, "note": note, "created": int(time.time()), "by": session["user"], "certs": []}
+        dev = {"name": name, "note": note, "os": kind, "created": int(time.time()), "by": session["user"], "certs": []}
         token = new_link(dev)
         devs.append(dev)
         save_devices(devs)
-    audit("add laptop", f"{name} {note}")
+    audit("add device", f"{name} ({kind}) {note}".strip())
     return link_page(dev, token)
 
 
@@ -1193,11 +1205,16 @@ def link_page(dev, token):
 @app.post("/devices/<name>/link")
 @login_required
 def device_link(name):
+    kind = request.form.get("os", "")
+    if kind and kind not in DEVICE_TYPES:
+        abort(400)
     with lock:
         devs = get_devices()
         dev = next((d for d in devs if d["name"] == name), None)
         if not dev:
             abort(404)
+        if kind:
+            dev["os"] = kind
         token = new_link(dev)
         save_devices(devs)
     audit("new install link", name)
