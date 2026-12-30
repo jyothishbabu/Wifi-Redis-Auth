@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block body %}
+{% include "_status.html" %}
+{% if not last or now - last > 86400 %}
+<div class="flash error"><b>No finished Wi-Fi login {{ 'since ' ~ last|when if last else 'yet' }}.</b>
+  If people are trying to connect now, their requests are probably not reaching this server.
+  Check that the AWS Security Group allows <b>UDP 1812</b> from every office IP below, then the server IP and key on Aruba.</div>
+{% endif %}
+
+<div class="card">
+  <h2>Last Wi-Fi login from each office IP</h2>
+  <table><tr><th>Office</th><th>Public IP</th><th>Last login, accepted or rejected (UTC)</th></tr>
+  {% for t in traffic %}<tr><td>{{ t.office }}</td><td class="mono">{{ t.ip }}</td>
+    <td>{% if t.last %}{{ t.last|when }}{% else %}<span class="pill warn">none in the logs</span>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="3" class="muted">No offices yet.</td></tr>{% endfor %}
+  </table>
+  <p class="muted">"None" is normal for a backup internet line. If Aruba uses that line, check the Security Group for that IP.</p>
+</div>
+
+<div class="card">
+  <h2>Who connected, and errors</h2>
+  <form class="filters" method="get">
+    <input name="q" placeholder="Device, person, IP, error…" value="{{ args.get('q','') }}">
+    <select name="kind">{% for v, l in [('','Everything'),('connected','Connected'),('error','Errors'),('admin','Admin and installs')] %}
+      <option value="{{ v }}" {{ 'selected' if args.get('kind','')==v }}>{{ l }}</option>{% endfor %}</select>
+    <select name="hours">{% for h, l in [('1','Last hour'),('24','Last 24h'),('168','Last 7 days'),('0','All time')] %}
+      <option value="{{ h }}" {{ 'selected' if args.get('hours','168')==h }}>{{ l }}</option>{% endfor %}</select>
+    <button>Filter</button>
+  </form>
+  <p class="muted">{{ total }} entries{% if total > 500 %}, showing the newest 500{% endif %}. To export logins, use the Logins page.</p>
+  <div class="scroll"><table>
+    <tr><th>Time (UTC)</th><th>Event</th><th>Device / person</th><th>Where</th><th>Details</th></tr>
+    {% for e in events %}<tr>
+      <td class="nowrap">{{ e.ts|when }}</td>
+      <td><span class="pill {{ {'connected':'ok','error':'bad'}.get(e.kind, '') }}">{{ e.what }}</span></td>
+      <td><b>{{ e.who }}</b></td><td class="muted">{{ e.where }}</td>
+      <td>{{ e.help }}{% if e.detail %}<div class="muted">{{ e.detail }}</div>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">Nothing matches.</td></tr>{% endfor %}
+  </table></div>
+</div>
+
+<div class="card">
+  <h2>Recent server errors</h2>
+  <table>{% for text, n in errors %}<tr><td class="mono">{{ text }}</td><td class="nowrap muted">{{ n }}×</td></tr>
+  {% else %}<tr><td class="muted">None in the recent server log.</td></tr>{% endfor %}</table>
+</div>
+{% endblock %}

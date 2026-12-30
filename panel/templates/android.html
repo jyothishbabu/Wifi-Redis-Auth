@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="card">
+  <h1>Connect {{ name }} to {{ ssid }}</h1>
+  <div class="flash error">Keep this page open until the phone is connected. The files and password are shown only once.</div>
+
+  <h3>1. Download both files on the phone</h3>
+  <p>
+    <a class="button" download="Redis-Root-CA.cer" href="data:application/x-x509-ca-cert;base64,{{ root_b64 }}">Server certificate (.cer)</a>
+    <a class="button" download="WiFi-{{ name }}.p12" href="data:application/x-pkcs12;base64,{{ p12_b64 }}">Phone certificate (.p12)</a>
+  </p>
+  <p>Password for the phone certificate:</p>
+  <div class="secret"><input id="p12-password" value="{{ password }}" readonly>
+    <button type="button" data-copy-input="p12-password">Copy</button></div>
+
+  <h3>2. Install them</h3>
+  <p>Set a screen lock first if the phone has none. In <b>Settings</b>, search for <b>Wi-Fi certificate</b>
+    (usually Security → Encryption &amp; credentials → Install a certificate → <b>Wi-Fi certificate</b>).</p>
+  <ol>
+    <li>Install <b>Redis-Root-CA.cer</b>. Name it <b>WiFi-Root</b>.</li>
+    <li>Install <b>WiFi-{{ name }}.p12</b>. Paste the password. Name it <b>WiFi-Phone</b>.</li>
+  </ol>
+  <p class="muted">Choose "Wi-Fi certificate", not "CA certificate" or "VPN &amp; app user certificate". Menu names vary by brand.</p>
+
+  <h3>3. Join {{ ssid }}</h3>
+  <p>Settings → Wi-Fi → <b>{{ ssid }}</b>, then enter:</p>
+  <table>
+    <tr><th>EAP method</th><td>TLS</td></tr>
+    <tr><th>CA certificate</th><td>WiFi-Root</td></tr>
+    <tr><th>Online certificate status</th><td>Do not validate</td></tr>
+    <tr><th>Domain</th><td>{{ server_name }}</td></tr>
+    <tr><th>User certificate</th><td>WiFi-Phone</td></tr>
+    <tr><th>Identity</th><td>{{ name }}</td></tr>
+  </table>
+  <p class="muted">For <b>CA certificate</b>, never choose "Do not validate": a fake access point could then pose as {{ ssid }}.
+    Some phones don't show every field.</p>
+  <p>Once connected, delete both downloaded files.</p>
+</div>
+{% endblock %}

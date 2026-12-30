@@ -99,7 +99,7 @@ Check these three lines on the virtual controller:
 3. Scope it to 2–3 pilot Macs, then to everyone. Each Mac creates its own key, gets its certificate from the panel and joins automatically. It must be on an office network (or a VPN leaving from an office IP) when the profile installs.
 4. Optional: Panel → Jamf → **Jamf Pro inventory** (API client with *Read Computers*). Macs then show their Jamf name, user, model and managed state instead of a serial number.
 
-**C. Panel: for laptops not in Intune or Jamf** (Windows or Mac)
+**C. Panel: for devices not in Intune or Jamf** (Windows, Mac, iPhone or Android)
 Panel → **Devices → Add laptop**, then either:
 - Send the **one-time install link**. It works once, lasts 7 days, and opens only from office IPs. Or:
 - Download the **installer** yourself.
@@ -109,6 +109,10 @@ Panel → **Devices → Add laptop**, then either:
 | Open `Install-WiFi-<name>.cmd` → **Yes** on the admin prompt → Done | Open `WiFi-<name>.mobileconfig` → System Settings → Device Management → **Install** |
 
 Each installer adds the root, the laptop's own certificate (valid 1 year) and the Wi-Fi network. Nothing to type.
+
+**Android** has no one-file installer, so the user enters a few settings by hand. Open the install link **on the phone** and choose **I'm on Android**. The page gives the server certificate, the phone's own certificate, its password and the exact Wi-Fi settings. It is shown only once, so keep it open until the phone connects.
+
+**Android phones in Intune:** use Android Enterprise profiles instead: the same trusted certificates, SCEP and Wi-Fi profiles as in A, with `CN={{AAD_Device_ID}}`. Certificate type is **Device** for company-owned phones, **User** for personally owned phones with a work profile.
 
 **Optional:** Settings → **Intune** (read-only Microsoft Graph) shows each laptop's user, model, serial, OS and compliance, and flags laptops that are non-compliant or not in Intune.
 
@@ -131,7 +135,8 @@ Each installer adds the root, the laptop's own certificate (valid 1 year) and th
 |---|---|
 | New laptop | Intune or Jamf: nothing to do. Otherwise: Devices → Add laptop |
 | Lost, stolen or leaving | Devices → **Block** or **Remove**. Takes effect in seconds. Also retire or wipe it in Intune |
-| Who connected | **Logins** (filter, export CSV). Rejected attempts show the reason |
+| Who connected, errors, admin actions | **Activity**. It also shows when each office IP last sent a login |
+| Login details and export | **Logins** (filter, export CSV). Rejected attempts show the reason |
 | Office IP changed | Security Group **first**, then Offices |
 | Troubleshoot one laptop | Settings → Verbose logging → Logs & config → Redis server log. Turn it off afterwards |
 | Update the software | `cd /opt/wifi-redis && sudo git pull && sudo docker compose up -d --build --remove-orphans` |

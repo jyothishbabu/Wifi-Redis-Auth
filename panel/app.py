@@ -5,6 +5,7 @@ certificates, block list and debug logging. The panel writes the Redis config
 into data/config and asks the radius container to reload; radius applies it only
 if `radiusd -C` passes. No .env file is used.
 """
+import base64
 import csv
 import datetime as dt
 import hashlib
@@ -53,6 +54,7 @@ FIELDS = ["ts", "result", "src", "office", "user", "cn", "mac", "nas", "ssid", "
 SESSION_IDLE = 30 * 60
 MAX_FAILS, LOCK_SECS = 5, 15 * 60
 LINK_DAYS, CERT_DAYS = 7, 365
+INSTALL_FORMATS = ("windows", "mac", "android")
 MAX_UPLOAD = 256 * 1024
 
 lock = threading.Lock()
@@ -254,8 +256,8 @@ def device_ca(label):
     return cert, key
 
 
-def issue_device_cert(device, label):
-    """New key + 1-year client certificate for one laptop, as a Windows/macOS-compatible .pfx.
+def issue_device_cert(device, label, include_ca=True):
+    """New key + 1-year client certificate for one device, as a .pfx every platform can import.
     The private key is never stored on the server."""
     ca_cert, ca_key = device_ca(label)
     k = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -275,7 +277,7 @@ def issue_device_cert(device, label):
     enc = (serialization.PrivateFormat.PKCS12.encryption_builder().kdf_rounds(50000)
            .key_cert_algorithm(pkcs12.PBES.PBESv1SHA1And3KeyTripleDESCBC).hmac_hash(hashes.SHA1())
            .build(password.encode()))
-    pfx = pkcs12.serialize_key_and_certificates(device.encode(), k, c, [ca_cert], enc)
+    pfx = pkcs12.serialize_key_and_certificates(device.encode(), k, c, [ca_cert] if include_ca else None, enc)
     return pfx, password, c
 
 
@@ -298,13 +300,15 @@ def new_link(dev):
 
 
 def build_installer(device, fmt):
-    """Issue a fresh certificate and wrap it for the platform. Returns (bytes, filename, mimetype)."""
+    """Issue a fresh certificate and wrap it for the platform.
+    Returns the response to send: a file, or for Android a page with the files and settings."""
     s = get_settings()
     chain = server_chain()
     if len(chain) < 2:
         raise ValueError("The Redis server certificate is missing (Certificates page).")
     root_der = chain[-1].public_bytes(serialization.Encoding.DER)
-    pfx, pw, cert = issue_device_cert(device, s["ssid"] or "Wi-Fi")
+    # Android: leave the Device CA out of the .p12, so the phone lists only the root it must choose.
+    pfx, pw, cert = issue_device_cert(device, s["ssid"] or "Wi-Fi", include_ca=fmt != "android")
     devs = get_devices()
     for d in devs:
         if d["name"] == device:
@@ -312,10 +316,16 @@ def build_installer(device, fmt):
                                               "expires": int(cert.not_valid_after_utc.timestamp()), "format": fmt})
     save_devices(devs)
     if fmt == "windows":
-        return (windows_installer(device, s["ssid"], s["server_name"], root_der, pfx, pw),
-                f"Install-WiFi-{device}.cmd", "application/octet-stream")
-    return (mac_profile(device, s["ssid"], s["server_name"], root_der, pfx, pw),
-            f"WiFi-{device}.mobileconfig", "application/x-apple-aspen-config")
+        return _download((windows_installer(device, s["ssid"], s["server_name"], root_der, pfx, pw),
+                          f"Install-WiFi-{device}.cmd", "application/octet-stream"))
+    if fmt == "android":
+        # Android has no one-file installer for this. Both files are embedded in the page,
+        # so the private key is still never stored on the server.
+        return render_template("android.html", name=device, server_name=s["server_name"], password=pw,
+                               root_b64=base64.b64encode(root_der).decode(),
+                               p12_b64=base64.b64encode(pfx).decode())
+    return _download((mac_profile(device, s["ssid"], s["server_name"], root_der, pfx, pw),
+                      f"WiFi-{device}.mobileconfig", "application/x-apple-aspen-config"))
 
 
 def parse_certs(data):
@@ -820,6 +830,85 @@ def logins_csv():
                     headers={"Content-Disposition": "attachment; filename=wifi-logins.csv"})
 
 
+# ---------------------------------------------------------------- activity: who connected, and errors
+# (text in the server's reason, what it means). First match wins.
+REASONS = [
+    ("is blocked", "This device is on the block list. Unblock it on the Devices page if that is wrong."),
+    ("alert read", "The device refused the server's certificate. Check its CA certificate and server name (Domain) settings."),
+    ("expired", "The certificate has expired. Issue a new one."),
+    ("unable to get local issuer", "The device's certificate comes from a CA that isn't trusted here. See the Certificates page."),
+    ("unknown ca", "The device's certificate comes from a CA that isn't trusted here. See the Certificates page."),
+    ("no mutually acceptable types", "The device tried a password or another method. Set it to EAP-TLS with its certificate."),
+    ("no eap session matching", "The login was interrupted or too slow. Normal now and then; the device tries again."),
+    ("failed continuing eap tls", "The certificate exchange failed. Turn on verbose logging in Settings and try again for details."),
+]
+
+
+@app.template_filter("explain")
+def explain(reason):
+    low = (reason or "").lower()
+    return next((text for key, text in REASONS if key in low), "")
+
+
+def office_traffic(s, rows):
+    """When each configured office address last sent a Wi-Fi login. None = never in the logs."""
+    out = []
+    for o in s["offices"]:
+        for ip in o["ips"]:
+            net = ipaddress.ip_network(ip, strict=False)
+            last = next((r["ts"] for r in rows if is_ip(r["src"]) and ipaddress.ip_address(r["src"]) in net), None)
+            out.append({"office": o["name"], "ip": ip, "last": last})
+    return out
+
+
+def server_errors():
+    """Problems in the recent server log that never become a login (newest first, repeats counted)."""
+    found = {}
+    for line in tail(f"{LOG_DIR}/redis.log", 3000):
+        low = line.lower()
+        if "unknown client" in low or ": error:" in low or "shared secret is incorrect" in low:
+            text = re.sub(r"^\(\d+\)\s*", "", line.strip())[:300]
+            found[text] = found.pop(text, 0) + 1
+    return list(found.items())[::-1][:30]
+
+
+def activity_events(rows):
+    out = []
+    for r in rows:
+        ok = r["result"] == "ACCEPT"
+        out.append({"ts": r["ts"], "kind": "connected" if ok else "error", "what": "Connected" if ok else "Rejected",
+                    "who": device_label(r["device"], r["user"]) or r["mac"] or "-",
+                    "where": " · ".join(x for x in (r["office"], r["ap"], r["src"]) if x),
+                    "help": explain(r["reason"]), "detail": r["reason"]})
+    for line in tail(AUDIT, 2000):
+        a = line.split("\t")
+        if len(a) < 4 or not a[0].isdigit():
+            continue
+        detail = a[4] if len(a) > 4 else ""
+        bad = "fail" in a[3].lower() or (a[1] == "(SCEP)" and " rejected" in detail)
+        out.append({"ts": int(a[0]), "kind": "error" if bad else "admin", "what": a[3].capitalize(),
+                    "who": a[1], "where": a[2], "help": "", "detail": detail})
+    return sorted(out, key=lambda e: e["ts"], reverse=True)
+
+
+@app.route("/activity")
+@login_required
+def activity():
+    rows = read_auth_log()
+    kind, q = request.args.get("kind", ""), request.args.get("q", "").strip().lower()
+    hours = request.args.get("hours", "168")
+    events = activity_events(rows)
+    if hours.isdigit() and int(hours):
+        events = [e for e in events if e["ts"] >= time.time() - int(hours) * 3600]
+    if kind in ("connected", "error", "admin"):
+        events = [e for e in events if e["kind"] == kind]
+    if q:
+        events = [e for e in events if any(q in e[k].lower() for k in ("what", "who", "where", "help", "detail"))]
+    return render_template("activity.html", status=server_status(), events=events[:500], total=len(events),
+                           last=rows[0]["ts"] if rows else None, now=time.time(),
+                           traffic=office_traffic(get_settings(), rows), errors=server_errors(), args=request.args)
+
+
 # ---------------------------------------------------------------- devices
 @app.route("/devices")
 @login_required
@@ -1109,7 +1198,7 @@ def device_link(name):
 @login_required
 def device_download(name):
     fmt = request.form.get("format")
-    if fmt not in ("windows", "mac") or not any(d["name"] == name for d in get_devices()):
+    if fmt not in INSTALL_FORMATS or not any(d["name"] == name for d in get_devices()):
         abort(400)
     try:
         with lock:
@@ -1119,7 +1208,7 @@ def device_download(name):
         flash(str(e), "error")
         return redirect(url_for("devices"))
     audit("download installer", f"{name} ({fmt})")
-    return _download(out)
+    return out
 
 
 @app.post("/devices/<name>/remove")
@@ -1157,7 +1246,7 @@ def enroll(token):
     if problem or request.method == "GET":
         return render_template("enroll.html", dev=dev, problem=problem, token=token)
     fmt = request.form.get("format")
-    if fmt not in ("windows", "mac"):
+    if fmt not in INSTALL_FORMATS:
         abort(400)
     try:
         with lock:
@@ -1175,7 +1264,7 @@ def enroll(token):
         return render_template("enroll.html", dev=dev, problem=str(e), token=token)
     with open(AUDIT, "a") as f:
         f.write(f"{int(time.time())}\t(install link)\t{client_ip()}\tlaptop installed\t{dev['name']} ({fmt})\n")
-    return _download(out)
+    return out
 
 
 @app.route("/certificates/root-ca.cer")
@@ -1393,7 +1482,6 @@ def scep_endpoint():
     if request.method == "POST":
         der = request.get_data()
     else:
-        import base64
         der = base64.b64decode(request.args.get("message", ""))
     ra_cert, ra_key = scep_ra(label)
     ca_cert, ca_key = device_ca(label)

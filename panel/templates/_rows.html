@@ -10,7 +10,7 @@
   <td class="mono">{{ r.mac or '-' }}</td>
   <td>{{ r.office or '-' }}<div class="muted mono">{{ r.src }}</div></td>
   <td>{{ r.ap or '-' }}<div class="muted">{{ r.nas }}</div></td>
-  <td class="reason">{{ r.reason }}</td>
+  <td class="reason">{% if r.reason|explain %}<div>{{ r.reason|explain }}</div>{% endif %}{{ r.reason }}</td>
 </tr>
 {% else %}<tr><td colspan="7" class="muted">No logins match.</td></tr>{% endfor %}
 </table></div>

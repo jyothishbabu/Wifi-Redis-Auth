@@ -44,12 +44,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const i = document.getElementById(b.dataset.copyInput);
     i.select(); await navigator.clipboard.writeText(i.value); b.textContent = "Copied";
   }));
-  // Enrollment page: make the button for this computer's OS the primary one.
+  // Enrollment page: make the button for this device's OS the primary one.
   const form = document.getElementById("enroll-form");
   if (form) {
-    const ua = navigator.userAgent, mac = /Mac|iPhone|iPad/.test(ua);
+    const ua = navigator.userAgent;
+    const os = /Android/.test(ua) ? "android" : /Mac|iPhone|iPad/.test(ua) ? "mac" : "windows";
     form.querySelectorAll("[data-os]").forEach(b => {
-      const mine = (b.dataset.os === "mac") === mac;
+      const mine = b.dataset.os === os;
       b.classList.toggle("secondary", !mine);
       if (mine) form.prepend(b);
     });

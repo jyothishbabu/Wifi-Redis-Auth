@@ -2,7 +2,7 @@
 {% block body %}
 <div class="card">
   <h2>Laptops</h2>
-  <p class="muted">Add a laptop to give it its own Wi-Fi certificate. You get a one-time install link, or an installer file for Windows or Mac.
+  <p class="muted">Add a laptop to give it its own Wi-Fi certificate. You get a one-time install link, or an installer for Windows, Mac or Android.
     Removing a laptop cuts it off immediately.</p>
   <form method="post" action="{{ url_for('add_device') }}" class="filters">
     <input type="hidden" name="csrf" value="{{ csrf }}">

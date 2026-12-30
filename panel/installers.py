@@ -5,6 +5,7 @@ EAP-TLS Wi-Fi profile, bundled so the user installs everything in one step.
   Installs machine-wide (like Intune): root -> LocalMachine\\Root, certificate ->
   LocalMachine\\My, Wi-Fi profile for all users with machine authentication.
 - macOS / iOS: a .mobileconfig configuration profile.
+- Android: no installer file exists for this; see templates/android.html.
 """
 import base64
 import hashlib
